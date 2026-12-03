@@ -933,15 +933,26 @@ public class MainActivity extends Activity {
 
     }
     private void saveUserShop() {
-        String shopName = etShopName.getText().toString().trim();
-        String shopDesc = etShopDesc.getText().toString().trim();
-        if (shopName.isEmpty() || currentUser == null) {
-            Toast.makeText(this, "Entrez un nom de boutique", Toast.LENGTH_SHORT).show();
+        String shopName = etShopName.getText().toString().trim().replaceAll("\s+".replace("\\\\", "\\"), " ");
+        String shopDesc = etShopDesc.getText().toString().trim().replaceAll("\s+".replace("\\\\", "\\"), " ");
+        if (currentUser == null || currentUserId == -1) {
+            Toast.makeText(this, "Session utilisateur introuvable", Toast.LENGTH_SHORT).show();
             return;
         }
-        db.saveOrUpdateShop(currentUserId, shopName, shopDesc, currentUser.get("city"), currentUser.get("phone"));
+        if (shopName.length() < 2) {
+            Toast.makeText(this, "Entrez un nom de boutique (2 caractères minimum)", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (shopName.length() > 80) {
+            shopName = shopName.substring(0, 80).trim();
+        }
+        if (shopDesc.length() > 300) {
+            shopDesc = shopDesc.substring(0, 300).trim();
+        }
+        String city = currentUser.get("city") != null ? currentUser.get("city") : "";
+        String phone = currentUser.get("phone") != null ? currentUser.get("phone") : "";
+        db.saveOrUpdateShop(currentUserId, shopName, shopDesc, city, phone);
         Toast.makeText(this, "Boutique enregistrée !", Toast.LENGTH_SHORT).show();
-
     }
     private void publishNewProduct() {
         if (!hasActiveShopSubscriptionOrPrompt()) return;
@@ -1844,13 +1855,25 @@ public class MainActivity extends Activity {
                 .setTitle(title)
                 .setView(box)
                 .setPositiveButton("Enregistrer", (d, w) -> {
+                    String rawAmt = etAmt.getText().toString().trim().replaceAll("[^0-9]", "");
                     long amt = 0L;
-                    try { amt = Long.parseLong(etAmt.getText().toString().trim()); } catch (Exception ignored) {}
-                    if (amt <= 0L) {
-                        Toast.makeText(this, "Montant invalide.", Toast.LENGTH_SHORT).show();
+                    try {
+                        if (!rawAmt.isEmpty()) amt = Long.parseLong(rawAmt);
+                    } catch (Exception ignored) {
+                        amt = -1L;
+                    }
+                    if (amt <= 0L || amt > 100000000L) {
+                        Toast.makeText(this, "Montant invalide (1 à 100 000 000 FCFA).", Toast.LENGTH_SHORT).show();
                         return;
                     }
-                    String note = etNote.getText().toString().trim();
+                    String note = etNote.getText().toString().trim().replaceAll("\s+".replace("\\\\", "\\"), " ");
+                    if (note.length() < 2) {
+                        Toast.makeText(this, "Ajoutez un libellé (2 caractères minimum).", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if (note.length() > 120) {
+                        note = note.substring(0, 120).trim();
+                    }
                     long id = db.addShopLedgerEntry(type, amt, note);
                     if (id > 0L) {
                         refreshShopFinancePanel();
