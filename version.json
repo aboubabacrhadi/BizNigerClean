@@ -1,6 +1,6 @@
 {
-  "latestVersionCode": 1,
-  "latestVersionName": "2.0",
-  "changelog": "Version actuelle BizNiger 2.0",
+  "latestVersionCode": 2,
+  "latestVersionName": "2.1",
+  "changelog": "Version 2.1 : renforcement validation boutique et journal caisse",
   "apkUrl": "https://github.com/aboubabacrhadi/BizNigerClean/releases/latest/download/BizNiger.apk"
 }
