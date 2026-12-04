@@ -1,0 +1,1134 @@
+package com.bizniger.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.BaseAdapter;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+public class MainActivity extends Activity {
+
+    private static final int PICK_PRODUCT_PHOTO = 202;
+
+    private DatabaseHelper db;
+    private int currentUserId = -1;
+    private Map<String, String> currentUser;
+
+    private TextView tvHeaderUser;
+    private Button btnOpenProfile, navTabServices, navTabShop, navTabPublish;
+    private LinearLayout tabServicesContainer, tabShopContainer;
+    private ScrollView tabPublishContainer;
+
+    private EditText etSearchService, etSearchProduct;
+    private Spinner spinnerSvcCat, spinnerSvcCity, spinnerProdCat, spinnerProdCity;
+    private ListView listServices, listProducts;
+
+    private EditText etNewSvcTitle, etNewSvcPrice, etNewSvcDesc;
+    private Spinner spinnerNewSvcCat;
+    private Button btnPublishSvc;
+
+    private EditText etShopName, etShopDesc;
+    private Button btnSaveShop, btnPickProdPhoto, btnPublishProd;
+    private ImageView ivNewProdPhoto;
+    private EditText etNewProdName, etNewProdPrice, etNewProdDesc;
+    private Spinner spinnerNewProdCat;
+    private String selectedProductPhotoUri = "";
+
+    private List<Map<String, String>> servicesData = new ArrayList<>();
+    private List<Map<String, String>> productsData = new ArrayList<>();
+    private ServiceAdapter serviceAdapter;
+    private ProductAdapter productAdapter;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+
+        db = new DatabaseHelper(this);
+        SharedPreferences prefs = getSharedPreferences("bizniger_session", MODE_PRIVATE);
+        currentUserId = prefs.getInt("user_id", -1);
+        if (currentUserId == -1) {
+            startActivity(new Intent(this, LoginActivity.class));
+            finish();
+            return;
+        }
+
+        tvHeaderUser = findViewById(R.id.tvHeaderUser);
+        btnOpenProfile = findViewById(R.id.btnOpenProfile);
+        navTabServices = findViewById(R.id.navTabServices);
+        navTabShop = findViewById(R.id.navTabShop);
+        navTabPublish = findViewById(R.id.navTabPublish);
+
+        tabServicesContainer = findViewById(R.id.tabServicesContainer);
+        tabShopContainer = findViewById(R.id.tabShopContainer);
+        tabPublishContainer = findViewById(R.id.tabPublishContainer);
+
+        etSearchService = findViewById(R.id.etSearchService);
+        spinnerSvcCat = findViewById(R.id.spinnerServiceCatFilter);
+        spinnerSvcCity = findViewById(R.id.spinnerServiceCityFilter);
+        listServices = findViewById(R.id.listServices);
+
+        etSearchProduct = findViewById(R.id.etSearchProduct);
+        spinnerProdCat = findViewById(R.id.spinnerProductCatFilter);
+        spinnerProdCity = findViewById(R.id.spinnerProductCityFilter);
+        listProducts = findViewById(R.id.listProducts);
+
+        etNewSvcTitle = findViewById(R.id.etNewServiceTitle);
+        spinnerNewSvcCat = findViewById(R.id.spinnerNewServiceCat);
+        etNewSvcPrice = findViewById(R.id.etNewServicePrice);
+        etNewSvcDesc = findViewById(R.id.etNewServiceDesc);
+        btnPublishSvc = findViewById(R.id.btnPublishNewService);
+
+        etShopName = findViewById(R.id.etShopName);
+        etShopDesc = findViewById(R.id.etShopDesc);
+        btnSaveShop = findViewById(R.id.btnSaveShop);
+        ivNewProdPhoto = findViewById(R.id.ivNewProductPhoto);
+        btnPickProdPhoto = findViewById(R.id.btnPickProductPhoto);
+        etNewProdName = findViewById(R.id.etNewProductName);
+        spinnerNewProdCat = findViewById(R.id.spinnerNewProductCat);
+        etNewProdPrice = findViewById(R.id.etNewProductPrice);
+        etNewProdDesc = findViewById(R.id.etNewProductDesc);
+        btnPublishProd = findViewById(R.id.btnPublishNewProduct);
+
+        spinnerSvcCat.setAdapter(ArrayAdapter.createFromResource(this, R.array.service_categories_filter, android.R.layout.simple_spinner_dropdown_item));
+        spinnerSvcCity.setAdapter(ArrayAdapter.createFromResource(this, R.array.cities_filter, android.R.layout.simple_spinner_dropdown_item));
+        spinnerProdCat.setAdapter(ArrayAdapter.createFromResource(this, R.array.shop_categories_filter, android.R.layout.simple_spinner_dropdown_item));
+        spinnerProdCity.setAdapter(ArrayAdapter.createFromResource(this, R.array.cities_filter, android.R.layout.simple_spinner_dropdown_item));
+        spinnerNewSvcCat.setAdapter(ArrayAdapter.createFromResource(this, R.array.service_categories_publish, android.R.layout.simple_spinner_dropdown_item));
+        spinnerNewProdCat.setAdapter(ArrayAdapter.createFromResource(this, R.array.shop_categories_publish, android.R.layout.simple_spinner_dropdown_item));
+
+        serviceAdapter = new ServiceAdapter();
+        productAdapter = new ProductAdapter();
+        listServices.setAdapter(serviceAdapter);
+        listProducts.setAdapter(productAdapter);
+
+        btnOpenProfile.setOnClickListener(v -> startActivity(new Intent(this, ProfileActivity.class)));
+
+        navTabServices.setOnClickListener(v -> selectTab(0));
+        navTabShop.setOnClickListener(v -> selectTab(1));
+        navTabPublish.setOnClickListener(v -> selectTab(2));
+
+        etSearchService.addTextChangedListener(new SimpleWatcher(this::loadServices));
+        etSearchProduct.addTextChangedListener(new SimpleWatcher(this::loadProducts));
+
+        AdapterView.OnItemSelectedListener svcFilterListener = new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                try {
+            db.purgeDefinitiveTarget("HadiShop", "Samsung");
+            CloudSyncHelper.deleteItemByMatch("produits", "Samsung", null);
+            CloudSyncHelper.deleteItemByMatch("produits", "HadiShop", null);
+            CloudSyncHelper.deleteItemByMatch("boutiques", "HadiShop", null);
+            CloudSyncHelper.deleteItemByMatch("shops", "HadiShop", null);
+        } catch (Exception ignored) {}
+        loadServices();
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        };
+        spinnerSvcCat.setOnItemSelectedListener(svcFilterListener);
+        spinnerSvcCity.setOnItemSelectedListener(svcFilterListener);
+
+        AdapterView.OnItemSelectedListener prodFilterListener = new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                loadProducts();
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        };
+        spinnerProdCat.setOnItemSelectedListener(prodFilterListener);
+        spinnerProdCity.setOnItemSelectedListener(prodFilterListener);
+
+        btnPublishSvc.setOnClickListener(v -> publishNewService());
+        btnSaveShop.setOnClickListener(v -> saveUserShop());
+
+        btnPickProdPhoto.setOnClickListener(v -> {
+            Intent pick = new Intent(Intent.ACTION_PICK);
+            pick.setType("image/*");
+            startActivityForResult(pick, PICK_PRODUCT_PHOTO);
+        });
+
+        btnPublishProd.setOnClickListener(v -> publishNewProduct());
+    }
+
+    @Override
+    protected void onResume() {
+        scrubDeletedServicesDeep();
+        filterDeletedFromViews();
+        applyFeaturedShopsBadgeAndOrder();
+        super.onResume();
+        SharedPreferences prefs = getSharedPreferences("bizniger_session", MODE_PRIVATE);
+        currentUserId = prefs.getInt("user_id", -1);
+        if (currentUserId == -1) {
+            startActivity(new Intent(this, LoginActivity.class));
+            finish();
+            return;
+        }
+        currentUser = db.getUserById(currentUserId);
+        if (currentUser != null) {
+            tvHeaderUser.setText(currentUser.get("name") + " - " + currentUser.get("city"));
+    }
+        Map<String, String> shop = db.getShopByUserId(currentUserId);
+        if (shop != null) {
+            etShopName.setText(shop.get("shop_name"));
+            etShopDesc.setText(shop.get("shop_desc"));
+        }
+        loadServices();
+        loadProducts();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_PRODUCT_PHOTO && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            Uri uri = data.getData();
+            selectedProductPhotoUri = uri.toString();
+            ivNewProdPhoto.setImageURI(uri);
+        }
+    }
+
+    private void selectTab(int index) {
+        tabServicesContainer.setVisibility(index == 0 ? View.VISIBLE : View.GONE);
+        tabShopContainer.setVisibility(index == 1 ? View.VISIBLE : View.GONE);
+        tabPublishContainer.setVisibility(index == 2 ? View.VISIBLE : View.GONE);
+
+        navTabServices.setBackgroundTintList(getColorStateList(index == 0 ? R.color.primary : R.color.navy_dark));
+        navTabShop.setBackgroundTintList(getColorStateList(index == 1 ? R.color.primary : R.color.navy_dark));
+        navTabPublish.setBackgroundTintList(getColorStateList(index == 2 ? R.color.primary_dark : R.color.navy_dark));
+
+        if (index == 0) loadServices();
+        if (index == 1) loadProducts();
+    }
+
+    private void loadServices() {
+        String q = etSearchService.getText().toString();
+        String cat = spinnerSvcCat.getSelectedItem() != null ? spinnerSvcCat.getSelectedItem().toString() : "Toutes les prestations";
+        String city = spinnerSvcCity.getSelectedItem() != null ? spinnerSvcCity.getSelectedItem().toString() : "Toutes les villes";
+        servicesData = db.getFilteredServices(q, cat, city);
+        stripDeletedFromServicesList();
+        serviceAdapter.notifyDataSetChanged();
+        final String fq = q.trim().toLowerCase();
+        final String fcat = cat;
+        final String fcity = city;
+        CloudSyncHelper.fetchItems("services", new CloudSyncHelper.DataCallback() {
+            @Override
+            public void onSuccess(java.util.List<org.json.JSONObject> items) {
+                final ArrayList remoteList = new ArrayList();
+                for (org.json.JSONObject obj : items) {
+                    String t = obj.optString("title", "");
+                    String c = obj.optString("category", "");
+                    String ci = obj.optString("city", "");
+                    String pr = obj.optString("price", "");
+                    String de = obj.optString("description", "");
+                    String ow = obj.optString("ownerName", "");
+                    String ph = obj.optString("phone", "");
+                    String uid = String.valueOf(obj.optInt("userId", -1));
+                    String cid = obj.optString("cloudId", String.valueOf(System.currentTimeMillis()));
+                    if (!fcat.equals("Toutes les prestations") && !c.equalsIgnoreCase(fcat)) continue;
+                    if (!fcity.equals("Toutes les villes") && !ci.equalsIgnoreCase(fcity)) continue;
+                    if (!fq.isEmpty() && !(t.toLowerCase().contains(fq) || de.toLowerCase().contains(fq) || ow.toLowerCase().contains(fq))) continue;
+                    java.util.Map m = new java.util.HashMap();
+                    m.put("id", String.valueOf(Math.abs(cid.hashCode())));
+                    m.put("user_id", uid);
+                    m.put("owner_name", ow);
+                    m.put("phone", ph);
+                    m.put("seller_phone", ph);
+                    m.put("city", ci);
+                    m.put("category", c);
+                    m.put("title", t);
+                    m.put("price", pr);
+                    m.put("description", de);
+                    remoteList.add(m);
+                }
+                runOnUiThread(new Runnable() {
+                    @Override
+                        public void run() {
+                            java.util.Set existingKeys = new java.util.HashSet();
+                            for (Map existing : servicesData) {
+                                existingKeys.add(String.valueOf(existing.get("title")) + "|" + String.valueOf(existing.get("phone")));
+                            }
+                            for (Object o : remoteList) {
+                                Map rm = (Map) o;
+                                String rId = rm.get("id") != null ? String.valueOf(rm.get("id")) : "";
+                                String rTitle = rm.get("title") != null ? String.valueOf(rm.get("title")) : "";
+                                if ("informaticien".equalsIgnoreCase(rTitle.trim())) continue;
+                                try {
+                                    DatabaseHelper _db = new DatabaseHelper(MainActivity.this);
+                                    if (!rId.isEmpty() && _db.isItemLocallyDeleted("srv_" + rId)) continue;
+                                    if (!rTitle.isEmpty() && _db.isItemLocallyDeleted("title_" + rTitle.trim().toLowerCase(java.util.Locale.ROOT))) continue;
+                                } catch (Exception ignored) {}
+                                String rProv = rm.get("provider_name") != null ? String.valueOf(rm.get("provider_name")).trim() : "";
+                                if (rProv.isEmpty() || "null".equalsIgnoreCase(rProv)) {
+                                    String rOwn = rm.get("owner_name") != null ? String.valueOf(rm.get("owner_name")).trim() : "";
+                                    rm.put("provider_name", (!rOwn.isEmpty() && !"null".equalsIgnoreCase(rOwn)) ? rOwn : "Prestataire BizNiger");
+                                }
+                                String rPh = rm.get("phone") != null ? String.valueOf(rm.get("phone")).trim() : "";
+                                if (rPh.isEmpty() || "null".equalsIgnoreCase(rPh)) {
+                                    rm.put("phone", "Non renseigné");
+                                    rm.put("seller_phone", "Non renseigné");
+                                }
+                                String rk = String.valueOf(rm.get("title")) + "|" + String.valueOf(rm.get("phone"));
+                                if (!existingKeys.contains(rk)) {
+                                    servicesData.add(rm);
+                                    existingKeys.add(rk);
+                                }
+                            }
+                            serviceAdapter.notifyDataSetChanged();
+                        }
+                    });
+                }
+            @Override
+            public void onError(String errorMessage) {}
+        });
+    }
+
+    private void loadProducts() {
+        String q = etSearchProduct.getText().toString();
+        String cat = spinnerProdCat.getSelectedItem() != null ? spinnerProdCat.getSelectedItem().toString() : "Tous les produits";
+        String city = spinnerProdCity.getSelectedItem() != null ? spinnerProdCity.getSelectedItem().toString() : "Toutes les villes";
+        try {
+            ArrayList localProds = new ArrayList(db.getFilteredProducts(q, cat, city));
+            productsData = new ArrayList<>(localProds != null ? localProds : new ArrayList<>());
+        } catch (Exception e) {
+            productsData = new ArrayList<>();
+        }
+        productAdapter.notifyDataSetChanged();
+        final String pq = q.trim().toLowerCase();
+        final String pcat = cat;
+        final String pcity = city;
+        CloudSyncHelper.fetchItems("produits", new CloudSyncHelper.DataCallback() {
+            @Override
+            public void onSuccess(java.util.List<org.json.JSONObject> items) {
+                final ArrayList remoteList = new ArrayList();
+                for (org.json.JSONObject obj : items) {
+                    String nm = obj.optString("name", "");
+                    String c = obj.optString("category", "");
+                    String ci = obj.optString("city", "");
+                    Object rawPrice = obj.opt("price"); String pr = (rawPrice == null || rawPrice == org.json.JSONObject.NULL) ? "0" : String.valueOf(rawPrice);
+                    String de = obj.optString("description", "");
+                    String sn = obj.optString("shopName", "");
+                    String ph = obj.optString("phone", "");
+                    String photo = obj.optString("photoUri", "");
+                    String uid = String.valueOf(obj.optInt("userId", -1));
+                    String cid = obj.optString("cloudId", String.valueOf(System.currentTimeMillis()));
+                    if (!pcat.equals("Tous les produits") && !c.equalsIgnoreCase(pcat)) continue;
+                    if (!pcity.equals("Toutes les villes") && !ci.equalsIgnoreCase(pcity)) continue;
+                    if (!pq.isEmpty() && !(nm.toLowerCase().contains(pq) || de.toLowerCase().contains(pq) || sn.toLowerCase().contains(pq))) continue;
+                    java.util.Map m = new java.util.HashMap();
+                    m.put("id", String.valueOf(Math.abs(cid.hashCode())));
+                    m.put("user_id", uid);
+                    m.put("shop_name", sn);
+                    m.put("phone", ph);
+                    m.put("seller_phone", ph);
+                    m.put("city", ci);
+                    m.put("category", c);
+                    m.put("name", nm);
+                    m.put("price", pr);
+                    m.put("photo_uri", photo);
+                    m.put("description", de);
+                    remoteList.add(m);
+                }
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        java.util.Set existingKeys = new java.util.HashSet();
+                        for (Map existing : productsData) {
+                            existingKeys.add(String.valueOf(existing.get("name")) + "|" + String.valueOf(existing.get("phone")));
+                        }
+                        try {
+                            for (Object o : remoteList) {
+                                Map<String, String> rm = (Map<String, String>) o;
+                                String rk = String.valueOf(rm.get("name")) + "|" + String.valueOf(rm.get("phone"));
+                                if (!existingKeys.contains(rk)) {
+                                    productsData.add(rm);
+                                    existingKeys.add(rk);
+                                }
+                            }
+                            productAdapter.notifyDataSetChanged();
+                        } catch (Exception ignored) {}
+                    }
+                });
+            }
+            @Override
+            public void onError(String errorMessage) {}
+        });
+
+    }
+    private void publishNewService() {
+        String title = etNewSvcTitle.getText().toString().trim();
+        String cat = spinnerNewSvcCat.getSelectedItem().toString();
+        String priceStr = etNewSvcPrice.getText().toString().trim();
+        String desc = etNewSvcDesc.getText().toString().trim();
+
+        if (title.isEmpty() || priceStr.isEmpty() || desc.isEmpty() || currentUser == null) {
+            Toast.makeText(this, "Remplissez tous les champs du service", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        int price = Integer.parseInt(priceStr);
+        boolean ok = db.addService(
+                currentUserId,
+                currentUser.get("name"),
+                currentUser.get("phone"),
+                currentUser.get("city"),
+                cat, title, price, desc
+        );
+        if (ok) {
+            try {
+                org.json.JSONObject sj = new org.json.JSONObject();
+                sj.put("userId", currentUserId);
+                sj.put("ownerName", currentUser.get("name") != null ? currentUser.get("name") : "");
+                sj.put("phone", currentUser.get("phone") != null ? currentUser.get("phone") : "");
+                sj.put("city", currentUser.get("city") != null ? currentUser.get("city") : "");
+                sj.put("title", etNewSvcTitle.getText().toString().trim());
+                sj.put("category", spinnerNewSvcCat.getSelectedItem().toString());
+                sj.put("price", etNewSvcPrice.getText().toString().trim());
+                sj.put("description", etNewSvcDesc.getText().toString().trim());
+                sj.put("timestamp", System.currentTimeMillis());
+                CloudSyncHelper.pushItem("services", etNewSvcTitle.getText().toString().trim() + "_" + System.currentTimeMillis(), sj, null);
+            } catch (Exception ignored) {
+            }
+        }
+        if (ok) {
+            etNewSvcTitle.setText("");
+            etNewSvcPrice.setText("");
+            etNewSvcDesc.setText("");
+            Toast.makeText(this, "Prestation publiée !", Toast.LENGTH_SHORT).show();
+            selectTab(0);
+        }
+
+    }
+    private void saveUserShop() {
+        String shopName = etShopName.getText().toString().trim();
+        String shopDesc = etShopDesc.getText().toString().trim();
+        if (shopName.isEmpty() || currentUser == null) {
+            Toast.makeText(this, "Entrez un nom de boutique", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        db.saveOrUpdateShop(currentUserId, shopName, shopDesc, currentUser.get("city"), currentUser.get("phone"));
+        Toast.makeText(this, "Boutique enregistrée !", Toast.LENGTH_SHORT).show();
+
+    }
+    private void publishNewProduct() {
+        String name = etNewProdName.getText().toString().trim();
+        String cat = spinnerNewProdCat.getSelectedItem().toString();
+        String priceStr = etNewProdPrice.getText().toString().trim();
+        String desc = etNewProdDesc.getText().toString().trim();
+
+        if (name.isEmpty() || priceStr.isEmpty() || currentUser == null) {
+            Toast.makeText(this, "Entrez le nom et le prix du produit", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        Map<String, String> shop = db.getShopByUserId(currentUserId);
+        String shopName = shop != null ? shop.get("shop_name") : ("Boutique de " + currentUser.get("name"));
+        if (shop == null) {
+            db.saveOrUpdateShop(currentUserId, shopName, desc, currentUser.get("city"), currentUser.get("phone"));
+            }
+
+        int price = Integer.parseInt(priceStr);
+        boolean ok = db.addProduct(
+                currentUserId, shopName, currentUser.get("phone"),
+                currentUser.get("city"), cat, name, price, selectedProductPhotoUri, desc
+        );
+        if (ok) {
+            try {
+                org.json.JSONObject pj = new org.json.JSONObject();
+                pj.put("userId", currentUserId);
+                pj.put("shopName", shopName);
+                pj.put("phone", currentUser.get("phone") != null ? currentUser.get("phone") : "");
+                pj.put("city", currentUser.get("city") != null ? currentUser.get("city") : "");
+                pj.put("category", cat);
+                pj.put("name", name);
+                pj.put("price", price);
+                pj.put("photoUri", selectedProductPhotoUri != null ? selectedProductPhotoUri : "");
+                pj.put("description", desc);
+                pj.put("timestamp", System.currentTimeMillis());
+                CloudSyncHelper.pushItem("produits", name + "_" + System.currentTimeMillis(), pj, null);
+            } catch (Exception ignored) {
+            }
+            etNewProdName.setText("");
+            etNewProdPrice.setText("");
+            etNewProdDesc.setText("");
+            selectedProductPhotoUri = "";
+            ivNewProdPhoto.setImageResource(R.drawable.app_logo);
+            Toast.makeText(this, "Produit ajouté à votre boutique !", Toast.LENGTH_SHORT).show();
+            selectTab(1);
+        }
+
+    }
+    private void openRequestDialog(final int targetUserId, final String itemType, final String itemTitle) {
+        final EditText etMsg = new EditText(this);
+        etMsg.setHint("Votre besoin, quantité ou message...");
+
+        new AlertDialog.Builder(this)
+                .setTitle("Solliciter : " + itemTitle)
+                .setView(etMsg)
+                .setPositiveButton("Envoyer", (d, w) -> {
+                    String msg = etMsg.getText().toString().trim();
+                    if (msg.isEmpty()) msg = "Je souhaite vous contacter au sujet de : " + itemTitle;
+                    String senderName = currentUser != null ? currentUser.get("name") : "Membre";
+                    String senderPhone = currentUser != null ? currentUser.get("phone") : "";
+                    db.addRequest(targetUserId, senderName, senderPhone, itemType, itemTitle, msg);
+                    Toast.makeText(this, "Demande envoyée !", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+
+    }
+    private void openWhatsapp(String phone, String text) {
+        String clean = phone.replaceAll("[^0-9]", "");
+        if (!clean.startsWith("227") && clean.length() == 8) clean = "227" + clean;
+        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + clean + "?text=" + Uri.encode(text))));
+
+    }
+    private void openDetail(String badge, String title, String price, String owner, String desc, String photoUri, int targetUserId, String itemType) {
+        try {
+            Intent i = new Intent(this, DetailActivity.class);
+            i.putExtra("badge", badge != null ? badge : "");
+            i.putExtra("title", title != null ? title : "Produit");
+            i.putExtra("price", price != null ? price : "0 FCFA");
+            i.putExtra("owner", owner != null ? owner : "");
+            i.putExtra("desc", desc != null ? desc : "");
+            String safePhoto = (photoUri != null && !photoUri.startsWith("content://")) ? photoUri : "";
+            i.putExtra("photo_uri", safePhoto);
+            i.putExtra("target_user_id", targetUserId);
+            i.putExtra("item_type", itemType != null ? itemType : "Commande Boutique");
+            startActivity(i);
+        } catch (Exception e) {
+            Toast.makeText(this, "Impossible d'ouvrir les détails", Toast.LENGTH_SHORT).show();
+        }
+
+    }
+    private class ServiceAdapter extends BaseAdapter {
+        @Override
+        public int getCount() { return servicesData.size(); }
+
+        @Override
+        public Object getItem(int position) { return servicesData.get(position); }
+
+        @Override
+        public long getItemId(int position) { return Long.parseLong(servicesData.get(position).get("id")); }
+
+        @Override
+        public View getView(int position, View convertView, ViewGroup parent) {
+            if (convertView == null) {
+                convertView = LayoutInflater.from(MainActivity.this).inflate(R.layout.item_service, parent, false);
+            }
+            Map<String, String> item = servicesData.get(position);
+            String title = item.get("title");
+            String phone = item.get("provider_phone");
+            int ownerId = Integer.parseInt(item.get("user_id"));
+
+            ((TextView) convertView.findViewById(R.id.tvSvcCategory)).setText(item.get("category"));
+            ((TextView) convertView.findViewById(R.id.tvSvcPrice)).setText(item.get("price") + " FCFA");
+            ((TextView) convertView.findViewById(R.id.tvSvcTitle)).setText(title);
+            ((TextView) convertView.findViewById(R.id.tvSvcProvider)).setText((item.get("provider_name") == null || item.get("provider_name").trim().isEmpty() || "null".equalsIgnoreCase(item.get("provider_name").trim()) ? "Prestataire BizNiger" : item.get("provider_name").trim()) + " - " + item.get("city"));
+            ((TextView) convertView.findViewById(R.id.tvSvcDesc)).setText(item.get("description"));
+
+            convertView.findViewById(R.id.btnSvcSollicit).setOnClickListener(v -> openRequestDialog(ownerId, "Prestation", title));
+            convertView.findViewById(R.id.btnSvcCall).setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + phone))));
+            convertView.findViewById(R.id.btnSvcWhatsapp).setOnClickListener(v -> openWhatsapp(phone, "Bonjour, je vous sollicite pour : " + title + " sur BizNiger."));
+
+            convertView.setOnClickListener(v -> openDetail(
+                    item.get("category"), title, item.get("price") + " FCFA",
+                    (item.get("provider_name") == null || item.get("provider_name").trim().isEmpty() || "null".equalsIgnoreCase(item.get("provider_name").trim()) ? "Prestataire BizNiger" : item.get("provider_name").trim()) + " - " + item.get("city") + ((phone == null || phone.trim().isEmpty() || "null".equalsIgnoreCase(phone.trim())) ? " - Tél: Non renseigné" : " - Tél: " + phone.trim()),
+                    item.get("description"), "", ownerId, "Prestation"
+            ));
+            return convertView;
+        }
+
+    }
+
+
+    private class ProductAdapter extends BaseAdapter {
+        @Override
+        public int getCount() { return productsData.size(); }
+
+        @Override
+        public Object getItem(int position) { return productsData.get(position); }
+
+        @Override
+        public long getItemId(int position) {
+            try {
+                String rawId = productsData.get(position).get("id");
+                return rawId != null ? Long.parseLong(rawId) : position;
+            } catch (Exception e) {
+                return position;
+            }
+        }
+
+        @Override
+        public View getView(int position, View convertView, ViewGroup parent) {
+            if (convertView == null) {
+                convertView = LayoutInflater.from(MainActivity.this).inflate(R.layout.item_product, parent, false);
+            }
+            Map<String, String> item = productsData.get(position);
+            String name = item.get("name");
+            String rawPhone = item.get("seller_phone");
+            if (rawPhone == null || rawPhone.isEmpty()) rawPhone = item.get("phone");
+            if (rawPhone == null) rawPhone = "";
+            final String phone = rawPhone;
+            final String photo = item.get("photo_uri");
+            int parsedOwnerId = -1;
+            try {
+                String rawUid = item.get("user_id");
+                if (rawUid != null && !rawUid.isEmpty()) parsedOwnerId = Integer.parseInt(rawUid);
+            } catch (Exception ignored) {}
+            final int ownerId = parsedOwnerId;
+
+            ImageView thumb = convertView.findViewById(R.id.ivProdThumb);
+            thumb.setImageResource(R.drawable.app_logo);
+            if (photo != null && !photo.isEmpty() && !photo.startsWith("content://")) {
+                try {
+                    thumb.setImageURI(Uri.parse(photo));
+                } catch (Exception ignored) {
+                    thumb.setImageResource(R.drawable.app_logo);
+                }
+            }
+
+            ((TextView) convertView.findViewById(R.id.tvProdShopBadge)).setText(item.get("shop_name") + " - " + item.get("city"));
+            ((TextView) convertView.findViewById(R.id.tvProdName)).setText(name);
+            ((TextView) convertView.findViewById(R.id.tvProdPrice)).setText(item.get("price") + " FCFA");
+
+            convertView.findViewById(R.id.btnProdOrder).setOnClickListener(v -> openRequestDialog(ownerId, "Commande Boutique", name));
+            convertView.findViewById(R.id.btnProdWhatsapp).setOnClickListener(v -> openWhatsapp(phone, "Bonjour, je souhaite commander : " + name + " (" + item.get("price") + " FCFA) sur BizNiger."));
+
+            final String shopBadge = (item.get("shop_name") != null ? item.get("shop_name") : "Boutique") + " - " + (item.get("category") != null ? item.get("category") : "");
+            final String prodPrice = (item.get("price") != null ? item.get("price") : "0") + " FCFA";
+            final String ownerInfo = "Boutique : " + (item.get("shop_name") != null ? item.get("shop_name") : "")
+                    + " - " + (item.get("city") != null ? item.get("city") : "")
+                    + ((phone == null || phone.trim().isEmpty() || "null".equalsIgnoreCase(phone.trim())) ? " - Tél: Non renseigné" : " - Tél: " + phone.trim());
+            final String prodDesc = item.get("description") != null ? item.get("description") : "";
+            convertView.setOnClickListener(v -> openDetail(
+                    shopBadge, name, prodPrice, ownerInfo, prodDesc, photo, ownerId, "Commande Boutique"
+            ));
+            return convertView;
+    }
+
+    }
+    private static class SimpleWatcher implements TextWatcher {
+        private final Runnable action;
+        SimpleWatcher(Runnable action) { this.action = action; }
+        @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+        @Override public void onTextChanged(CharSequence s, int start, int before, int count) { action.run(); }
+        @Override public void afterTextChanged(Editable s) {}
+    }
+    private void applyFeaturedShopsBadgeAndOrder() {
+        try {
+            java.lang.reflect.Field fList = null;
+            for (java.lang.reflect.Field fld : this.getClass().getDeclaredFields()) {
+                if (android.widget.ListView.class.isAssignableFrom(fld.getType())) {
+                    String n = fld.getName().toLowerCase(java.util.Locale.ROOT);
+                    if (n.contains("shop") || n.contains("boutique")) {
+                        fList = fld;
+                        break;
+                    }
+                }
+            }
+            if (fList == null) return;
+            fList.setAccessible(true);
+            Object lvObj = fList.get(this);
+            if (!(lvObj instanceof android.widget.ListView)) return;
+            android.widget.ListView shopLv = (android.widget.ListView) lvObj;
+
+            DatabaseHelper localDb = new DatabaseHelper(MainActivity.this);
+            java.util.List<java.util.Map<String, String>> sortedShops = localDb.getShopsSortedFeaturedFirst();
+            if (sortedShops == null || sortedShops.isEmpty()) return;
+
+            java.util.List<String> labels = new java.util.ArrayList<>();
+            for (java.util.Map<String, String> s : sortedShops) {
+                String name = s.get("shop_name");
+                if (name == null || name.trim().isEmpty()) name = s.get("name");
+                if (name == null) name = "Boutique";
+                String city = s.get("city") != null ? s.get("city").trim() : "";
+                String featPrefix = "1".equals(s.get("_featured")) ? "★ À LA UNE • " : "";
+                String ratingPart = (s.get("_rating_label") != null && !s.get("_rating_label").isEmpty())
+                        ? " | " + s.get("_rating_label")
+                        : "";
+                String cityPart = !city.isEmpty() ? " (" + city + ")" : "";
+                labels.add(featPrefix + name.trim() + cityPart + ratingPart);
+            }
+            shopLv.setAdapter(new android.widget.ArrayAdapter<>(MainActivity.this, android.R.layout.simple_list_item_1, labels));
+        } catch (Exception ignored) {}
+    }
+
+    private java.util.List<String> bizCachedAllItems = new java.util.ArrayList<>();
+    private String bizSelectedCity = "Toutes les villes";
+    private String bizSearchQuery = "";
+
+    private void setupSearchAndCityFilter() {
+        try {
+            android.view.View rootView = findViewById(android.R.id.content);
+            if (!(rootView instanceof android.view.ViewGroup)) return;
+            android.view.ViewGroup contentGroup = (android.view.ViewGroup) rootView;
+            if (contentGroup.getChildCount() == 0) return;
+
+            android.view.View firstChild = contentGroup.getChildAt(0);
+            android.view.ViewGroup targetContainer = null;
+            if (firstChild instanceof android.widget.LinearLayout) {
+                targetContainer = (android.widget.LinearLayout) firstChild;
+            } else if (firstChild instanceof android.widget.ScrollView) {
+                android.widget.ScrollView sv = (android.widget.ScrollView) firstChild;
+                if (sv.getChildCount() > 0 && sv.getChildAt(0) instanceof android.widget.LinearLayout) {
+                    targetContainer = (android.widget.LinearLayout) sv.getChildAt(0);
+                }
+            }
+            if (targetContainer == null) return;
+
+            // Capturer les libelles existants dans la premiere ListView trouvee
+            android.widget.ListView mainLv = null;
+            for (java.lang.reflect.Field fld : this.getClass().getDeclaredFields()) {
+                if (android.widget.ListView.class.isAssignableFrom(fld.getType())) {
+                    fld.setAccessible(true);
+                    Object obj = fld.get(this);
+                    if (obj instanceof android.widget.ListView) {
+                        mainLv = (android.widget.ListView) obj;
+                        if (mainLv.getAdapter() != null && mainLv.getAdapter().getCount() > 0) {
+                            break;
+                        }
+                    }
+                }
+            }
+            if (mainLv != null && mainLv.getAdapter() != null) {
+                bizCachedAllItems.clear();
+                android.widget.ListAdapter ad = mainLv.getAdapter();
+                for (int i = 0; i < ad.getCount(); i++) {
+                    Object item = ad.getItem(i);
+                    if (item != null) bizCachedAllItems.add(item.toString());
+                }
+            }
+
+            android.widget.LinearLayout bar = new android.widget.LinearLayout(MainActivity.this);
+            bar.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            bar.setPadding(16, 12, 16, 8);
+            bar.setBackgroundColor(0xFFF1F8E9);
+
+            final android.widget.EditText etSearch = new android.widget.EditText(MainActivity.this);
+            etSearch.setHint("Rechercher...");
+            etSearch.setSingleLine(true);
+            etSearch.setTextSize(14f);
+            android.widget.LinearLayout.LayoutParams lpSearch = new android.widget.LinearLayout.LayoutParams(
+                    0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1.3f);
+            lpSearch.rightMargin = 8;
+            etSearch.setLayoutParams(lpSearch);
+
+            final String[] cities = new String[]{"Toutes les villes", "Niamey", "Maradi", "Zinder", "Tahoua", "Agadez", "Diffa", "Dosso", "Tillabéri"};
+            final android.widget.Spinner spCity = new android.widget.Spinner(MainActivity.this);
+            android.widget.ArrayAdapter<String> cityAdapter = new android.widget.ArrayAdapter<String>(
+                    MainActivity.this, android.R.layout.simple_spinner_dropdown_item, cities);
+            spCity.setAdapter(cityAdapter);
+            android.widget.LinearLayout.LayoutParams lpCity = new android.widget.LinearLayout.LayoutParams(
+                    0, android.widget.LinearLayout.LayoutParams.WRAP_CONTENT, 1.0f);
+            spCity.setLayoutParams(lpCity);
+
+            bar.setTag("biz_injected_search_bar");
+            android.view.View existingBar = targetContainer.findViewWithTag("biz_injected_search_bar");
+            if (existingBar != null) { targetContainer.removeView(existingBar); }
+            if (true) return;
+            bar.addView(etSearch);
+            bar.addView(spCity);
+            targetContainer.addView(bar, 0);
+
+            final android.widget.ListView targetListView = mainLv;
+            etSearch.addTextChangedListener(new android.text.TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+                @Override
+                public void onTextChanged(CharSequence s, int start, int before, int count) {
+                    bizSearchQuery = s != null ? s.toString().trim().toLowerCase(java.util.Locale.ROOT) : "";
+                    applySearchAndCityFilter(targetListView);
+                }
+
+                @Override
+                public void afterTextChanged(android.text.Editable s) {}
+            });
+
+            spCity.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+                @Override
+                public void onItemSelected(android.widget.AdapterView<?> parent, android.view.View view, int position, long id) {
+                    bizSelectedCity = cities[position];
+                    applySearchAndCityFilter(targetListView);
+                }
+
+                @Override
+                public void onNothingSelected(android.widget.AdapterView<?> parent) {}
+            });
+        } catch (Exception ignored) {}
+    }
+
+    private void applySearchAndCityFilter(android.widget.ListView lv) {
+        try {
+            if (lv == null || bizCachedAllItems.isEmpty()) return;
+            java.util.List<String> filtered = new java.util.ArrayList<>();
+            boolean filterCity = bizSelectedCity != null && !"Toutes les villes".equals(bizSelectedCity);
+            String cityLower = filterCity ? bizSelectedCity.toLowerCase(java.util.Locale.ROOT) : "";
+
+            for (String entry : bizCachedAllItems) {
+                String lower = entry.toLowerCase(java.util.Locale.ROOT);
+                boolean okQuery = bizSearchQuery.isEmpty() || lower.contains(bizSearchQuery);
+                boolean okCity = !filterCity || lower.contains(cityLower);
+                if (okQuery && okCity) {
+                    filtered.add(entry);
+                }
+            }
+            lv.setAdapter(new android.widget.ArrayAdapter<>(MainActivity.this, android.R.layout.simple_list_item_1, filtered));
+        } catch (Exception ignored) {}
+    }
+
+    private String formatBizMapEntry(Object obj) {
+        if (obj == null) return "";
+        if (!(obj instanceof java.util.Map)) {
+            String s = obj.toString();
+            if (!s.startsWith("{") || !s.endsWith("}")) return s;
+        }
+        try {
+            java.util.Map<?, ?> m = (java.util.Map<?, ?>) obj;
+            String title = pickFirstNonEmpty(m, "title", "name", "shop_name", "service_name");
+            String cat = pickFirstNonEmpty(m, "category");
+            String price = pickFirstNonEmpty(m, "price");
+            String city = pickFirstNonEmpty(m, "city");
+            String provider = pickFirstNonEmpty(m, "provider_name", "owner_name", "seller_name");
+            String desc = pickFirstNonEmpty(m, "description");
+
+            StringBuilder sb = new StringBuilder();
+            if (!title.isEmpty()) {
+                sb.append(title);
+            } else {
+                sb.append("Annonce");
+            }
+            if (!price.isEmpty()) {
+                sb.append(" — ").append(price).append(" FCFA");
+            }
+            if (!city.isEmpty()) {
+                sb.append(" (").append(city).append(")");
+            }
+            if (!cat.isEmpty() || !provider.isEmpty()) {
+                sb.append("\n");
+                if (!cat.isEmpty()) sb.append(cat);
+                if (!cat.isEmpty() && !provider.isEmpty()) sb.append(" • ");
+                if (!provider.isEmpty()) sb.append(provider);
+            }
+            if (!desc.isEmpty()) {
+                String shortDesc = desc.length() > 80 ? desc.substring(0, 80) + "..." : desc;
+                sb.append("\n").append(shortDesc);
+            }
+            return sb.toString().trim();
+        } catch (Exception e) {
+            return obj.toString();
+        }
+    }
+
+    private String pickFirstNonEmpty(java.util.Map<?, ?> m, String... keys) {
+        for (String k : keys) {
+            if (m.containsKey(k) && m.get(k) != null) {
+                String val = String.valueOf(m.get(k)).trim();
+                if (!val.isEmpty() && !"null".equalsIgnoreCase(val)) {
+                    return val;
+                }
+            }
+        }
+        return "";
+    }
+
+
+    private void sanitizeBizListViews() {
+        try {
+            for (java.lang.reflect.Field fld : this.getClass().getDeclaredFields()) {
+                if (android.widget.ListView.class.isAssignableFrom(fld.getType())) {
+                    fld.setAccessible(true);
+                    Object o = fld.get(this);
+                    if (!(o instanceof android.widget.ListView)) continue;
+                    android.widget.ListView lv = (android.widget.ListView) o;
+                    android.widget.ListAdapter ad = lv.getAdapter();
+                    if (ad == null || ad.getCount() == 0) continue;
+                    boolean needsFormat = false;
+                    java.util.List<String> cleanItems = new java.util.ArrayList<>();
+                    for (int i = 0; i < ad.getCount(); i++) {
+                        Object item = ad.getItem(i);
+                        String formatted = formatBizMapEntry(item);
+                        if (item instanceof java.util.Map || (item != null && item.toString().contains("owner_name="))) {
+                            needsFormat = true;
+                        }
+                        cleanItems.add(formatted);
+                    }
+                    if (needsFormat) {
+                        lv.setAdapter(new android.widget.ArrayAdapter<>(MainActivity.this, android.R.layout.simple_list_item_1, cleanItems));
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private void fixNullProvidersInList(java.util.List<java.util.Map<String, String>> list) {
+        if (list == null) return;
+        DatabaseHelper localDb = new DatabaseHelper(MainActivity.this);
+        java.util.Iterator<java.util.Map<String, String>> it = list.iterator();
+        while (it.hasNext()) {
+            java.util.Map<String, String> m = it.next();
+            if (m == null) continue;
+            String idKey = m.get("id") != null ? "srv_" + m.get("id").trim() : "";
+            String titleKey = m.get("title") != null ? "title_" + m.get("title").trim().toLowerCase(java.util.Locale.ROOT) : "";
+            if ((!idKey.isEmpty() && localDb.isItemLocallyDeleted(idKey))
+                    || (!titleKey.isEmpty() && localDb.isItemLocallyDeleted(titleKey))) {
+                it.remove();
+                continue;
+            }
+            String prov = m.get("provider_name");
+            if (prov == null || prov.trim().isEmpty() || "null".equalsIgnoreCase(prov.trim())) {
+                String fb = m.get("owner_name");
+                if (fb == null || fb.trim().isEmpty() || "null".equalsIgnoreCase(fb.trim())) {
+                    fb = "Prestataire BizNiger";
+                }
+                m.put("provider_name", fb.trim());
+            }
+    }
+
+    }
+    private void filterDeletedFromViews() {
+        try {
+            DatabaseHelper localDb = new DatabaseHelper(MainActivity.this);
+            for (java.lang.reflect.Field fld : this.getClass().getDeclaredFields()) {
+                fld.setAccessible(true);
+                Object val = fld.get(this);
+                if (val instanceof java.util.List) {
+                    java.util.List<?> lst = (java.util.List<?>) val;
+                    java.util.Iterator<?> it = lst.iterator();
+                    while (it.hasNext()) {
+                        Object item = it.next();
+                        if (item instanceof java.util.Map) {
+                            java.util.Map<?, ?> m = (java.util.Map<?, ?>) item;
+                            Object idObj = m.get("id");
+                            Object titleObj = m.get("title");
+                            String idK = idObj != null ? "srv_" + String.valueOf(idObj).trim() : "";
+                            String tiK = titleObj != null ? "title_" + String.valueOf(titleObj).trim().toLowerCase(java.util.Locale.ROOT) : "";
+                            if ((!idK.isEmpty() && localDb.isItemLocallyDeleted(idK))
+                                    || (!tiK.isEmpty() && localDb.isItemLocallyDeleted(tiK))) {
+                                it.remove();
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+
+
+    private void scrubDeletedServicesDeep() {
+        try {
+            DatabaseHelper localDb = new DatabaseHelper(this);
+            for (java.lang.reflect.Field fld : this.getClass().getDeclaredFields()) {
+                fld.setAccessible(true);
+                Object val = fld.get(this);
+                if (val instanceof java.util.List) {
+                    java.util.List<?> lst = (java.util.List<?>) val;
+                    java.util.Iterator<?> it = lst.iterator();
+                    while (it.hasNext()) {
+                        Object item = it.next();
+                        if (item instanceof java.util.Map) {
+                            java.util.Map<?, ?> m = (java.util.Map<?, ?>) item;
+                            String idStr = m.get("id") != null ? String.valueOf(m.get("id")).trim() : "";
+                            String titleStr = m.get("title") != null ? String.valueOf(m.get("title")).trim().toLowerCase(java.util.Locale.ROOT) : "";
+                            if ((!idStr.isEmpty() && localDb.isItemLocallyDeleted("srv_" + idStr))
+                                    || (!titleStr.isEmpty() && localDb.isItemLocallyDeleted("title_" + titleStr))) {
+                                it.remove();
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+    private boolean isBlockedServiceEntry(String idVal, String titleVal) {
+        try {
+            DatabaseHelper hDb = new DatabaseHelper(this);
+            if (idVal != null && !idVal.trim().isEmpty() && hDb.isItemLocallyDeleted("srv_" + idVal.trim())) {
+                return true;
+            }
+            if (titleVal != null && !titleVal.trim().isEmpty()
+                    && hDb.isItemLocallyDeleted("title_" + titleVal.trim().toLowerCase(java.util.Locale.ROOT))) {
+                return true;
+            }
+        } catch (Exception ignored) {}
+        return false;
+    }
+
+    private void stripDeletedFromServicesList() {
+        try {
+            if (servicesData == null) return;
+            java.util.Iterator<java.util.Map<String, String>> it = servicesData.iterator();
+            while (it.hasNext()) {
+                java.util.Map<String, String> row = it.next();
+                if (row == null) continue;
+                String idV = row.get("id");
+                String tiV = row.get("title");
+                if (isBlockedServiceEntry(idV, tiV) || (tiV != null && "informaticien".equalsIgnoreCase(tiV.trim()))) {
+                    it.remove();
+                    continue;
+                }
+                String pn = row.get("provider_name");
+                if (pn == null || pn.trim().isEmpty() || "null".equalsIgnoreCase(pn.trim())) {
+                    String on = row.get("owner_name");
+                    row.put("provider_name", (on != null && !on.trim().isEmpty() && !"null".equalsIgnoreCase(on.trim()))
+                            ? on.trim() : "Prestataire BizNiger");
+                }
+                String phV = row.get("phone");
+                if (phV == null || phV.trim().isEmpty() || "null".equalsIgnoreCase(phV.trim())) {
+                    row.put("phone", "Non renseigné");
+                    row.put("seller_phone", "Non renseigné");
+                }
+            }
+        } catch (Exception ignored) {}
+    }
+
+
+    private String generateOrderReference() {
+        String datePart = new java.text.SimpleDateFormat("yyyyMMdd", java.util.Locale.FRANCE)
+                .format(new java.util.Date());
+        int codePart = 1000 + new java.util.Random().nextInt(9000);
+        return "BN-" + datePart + "-" + codePart;
+    }
+
+    private String generateConfirmationCode() {
+        int pin = 100000 + new java.util.Random().nextInt(900000);
+        String raw = String.valueOf(pin);
+        return raw.substring(0, 3) + " " + raw.substring(3);
+    }
+
+    private void showOrderReceiptDialog(
+            final String orderRef,
+            final String confirmationCode,
+            final String itemTitle,
+            final String itemType,
+            final String quantityOrNote,
+            final String priceFcfa,
+            final String city,
+            final String sellerName
+    ) {
+        final String safeTitle = (itemTitle == null || itemTitle.trim().isEmpty()) ? "Article / Service" : itemTitle.trim();
+        final String safeType = (itemType == null || itemType.trim().isEmpty()) ? "Commande" : itemType.trim();
+        final String safeNote = (quantityOrNote == null || quantityOrNote.trim().isEmpty()) ? "Standard" : quantityOrNote.trim();
+        final String safePrice = (priceFcfa == null || priceFcfa.trim().isEmpty()) ? "À convenir" : priceFcfa.trim() + " FCFA";
+        final String safeCity = (city == null || city.trim().isEmpty()) ? "Niamey" : city.trim();
+        final String safeSeller = (sellerName == null || sellerName.trim().isEmpty()) ? "Boutique BizNiger" : sellerName.trim();
+        final String dateStr = new java.text.SimpleDateFormat("dd/MM/yyyy HH:mm", java.util.Locale.FRANCE)
+                .format(new java.util.Date());
+
+        final String receiptText =
+                "RECU BIZNIGER\n" +
+                "Ref : " + orderRef + "\n" +
+                "Date : " + dateStr + "\n" +
+                "------------------------\n" +
+                "Type : " + safeType + "\n" +
+                "Article : " + safeTitle + "\n" +
+                "Details : " + safeNote + "\n" +
+                "Montant : " + safePrice + "\n" +
+                "Ville : " + safeCity + "\n" +
+                "Vendeur : " + safeSeller + "\n" +
+                "------------------------\n" +
+                "CODE CONFIRMATION : " + confirmationCode + "\n" +
+                "A communiquer lors de la remise.";
+
+        android.widget.ScrollView scrollView = new android.widget.ScrollView(this);
+        android.widget.LinearLayout container = new android.widget.LinearLayout(this);
+        container.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int) (18 * getResources().getDisplayMetrics().density);
+        container.setPadding(pad, pad, pad, pad);
+
+        android.widget.TextView tvHeader = new android.widget.TextView(this);
+        tvHeader.setText("Reference : " + orderRef + "\nDate : " + dateStr);
+        tvHeader.setTextSize(13f);
+        container.addView(tvHeader);
+
+        android.widget.TextView tvDetails = new android.widget.TextView(this);
+        tvDetails.setText(
+                "\n• Type : " + safeType +
+                "\n• Article : " + safeTitle +
+                "\n• Details / Quantite : " + safeNote +
+                "\n• Montant : " + safePrice +
+                "\n• Ville : " + safeCity +
+                "\n• Boutique / Vendeur : " + safeSeller
+        );
+        tvDetails.setTextSize(15f);
+        tvDetails.setPadding(0, pad / 2, 0, pad);
+        container.addView(tvDetails);
+
+        android.widget.TextView tvCodeLabel = new android.widget.TextView(this);
+        tvCodeLabel.setText("CODE DE CONFIRMATION");
+        tvCodeLabel.setTextSize(12f);
+        tvCodeLabel.setTypeface(null, android.graphics.Typeface.BOLD);
+        container.addView(tvCodeLabel);
+
+        android.widget.TextView tvCodeValue = new android.widget.TextView(this);
+        tvCodeValue.setText(confirmationCode);
+        tvCodeValue.setTextSize(28f);
+        tvCodeValue.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+        tvCodeValue.setGravity(android.view.Gravity.CENTER);
+        tvCodeValue.setPadding(0, pad / 2, 0, pad / 2);
+        container.addView(tvCodeValue);
+
+        android.widget.TextView tvHint = new android.widget.TextView(this);
+        tvHint.setText("Faites verifier ce code au moment de la reception ou du paiement.");
+        tvHint.setTextSize(12f);
+        container.addView(tvHint);
+
+        scrollView.addView(container);
+
+        new AlertDialog.Builder(this)
+                .setTitle("Recu de commande BizNiger")
+                .setView(scrollView)
+                .setPositiveButton("Partager recu", new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface dialog, int which) {
+                        android.content.Intent shareIntent = new android.content.Intent(android.content.Intent.ACTION_SEND);
+                        shareIntent.setType("text/plain");
+                        shareIntent.putExtra(android.content.Intent.EXTRA_TEXT, receiptText);
+                        startActivity(android.content.Intent.createChooser(shareIntent, "Partager le recu BizNiger"));
+                    }
+                })
+                .setNeutralButton("Copier code", new android.content.DialogInterface.OnClickListener() {
+                    @Override
+                    public void onClick(android.content.DialogInterface dialog, int which) {
+                        android.content.ClipboardManager clipboard =
+                                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                        if (clipboard != null) {
+                            android.content.ClipData clip = android.content.ClipData.newPlainText(
+                                    "Code confirmation BizNiger", confirmationCode);
+                            clipboard.setPrimaryClip(clip);
+                            Toast.makeText(MainActivity.this, "Code copie : " + confirmationCode, Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                })
+                .setNegativeButton("Fermer", null)
+                .show();
+    }
+
+}

@@ -1,0 +1,465 @@
+package com.bizniger.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.os.Bundle;
+import android.text.Editable;
+import android.text.TextWatcher;
+import android.view.LayoutInflater;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
+import android.widget.BaseAdapter;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ListView;
+import android.widget.ScrollView;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+public class MainActivity extends Activity {
+
+    private static final int PICK_PRODUCT_PHOTO = 202;
+
+    private DatabaseHelper db;
+    private int currentUserId = -1;
+    private Map<String, String> currentUser;
+
+    private TextView tvHeaderUser;
+    private Button btnOpenProfile, navTabServices, navTabShop, navTabPublish;
+    private LinearLayout tabServicesContainer, tabShopContainer;
+    private ScrollView tabPublishContainer;
+
+    private EditText etSearchService, etSearchProduct;
+    private Spinner spinnerSvcCat, spinnerSvcCity, spinnerProdCat, spinnerProdCity;
+    private ListView listServices, listProducts;
+
+    private EditText etNewSvcTitle, etNewSvcPrice, etNewSvcDesc;
+    private Spinner spinnerNewSvcCat;
+    private Button btnPublishSvc;
+
+    private EditText etShopName, etShopDesc;
+    private Button btnSaveShop, btnPickProdPhoto, btnPublishProd;
+    private ImageView ivNewProdPhoto;
+    private EditText etNewProdName, etNewProdPrice, etNewProdDesc;
+    private Spinner spinnerNewProdCat;
+    private String selectedProductPhotoUri = "";
+
+    private List<Map<String, String>> servicesData = new ArrayList<>();
+    private List<Map<String, String>> productsData = new ArrayList<>();
+    private ServiceAdapter serviceAdapter;
+    private ProductAdapter productAdapter;
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_main);
+
+        db = new DatabaseHelper(this);
+        SharedPreferences prefs = getSharedPreferences("bizniger_session", MODE_PRIVATE);
+        currentUserId = prefs.getInt("user_id", -1);
+        if (currentUserId == -1) {
+            startActivity(new Intent(this, LoginActivity.class));
+            finish();
+            return;
+        }
+
+        tvHeaderUser = findViewById(R.id.tvHeaderUser);
+        btnOpenProfile = findViewById(R.id.btnOpenProfile);
+        navTabServices = findViewById(R.id.navTabServices);
+        navTabShop = findViewById(R.id.navTabShop);
+        navTabPublish = findViewById(R.id.navTabPublish);
+
+        tabServicesContainer = findViewById(R.id.tabServicesContainer);
+        tabShopContainer = findViewById(R.id.tabShopContainer);
+        tabPublishContainer = findViewById(R.id.tabPublishContainer);
+
+        etSearchService = findViewById(R.id.etSearchService);
+        spinnerSvcCat = findViewById(R.id.spinnerServiceCatFilter);
+        spinnerSvcCity = findViewById(R.id.spinnerServiceCityFilter);
+        listServices = findViewById(R.id.listServices);
+
+        etSearchProduct = findViewById(R.id.etSearchProduct);
+        spinnerProdCat = findViewById(R.id.spinnerProductCatFilter);
+        spinnerProdCity = findViewById(R.id.spinnerProductCityFilter);
+        listProducts = findViewById(R.id.listProducts);
+
+        etNewSvcTitle = findViewById(R.id.etNewServiceTitle);
+        spinnerNewSvcCat = findViewById(R.id.spinnerNewServiceCat);
+        etNewSvcPrice = findViewById(R.id.etNewServicePrice);
+        etNewSvcDesc = findViewById(R.id.etNewServiceDesc);
+        btnPublishSvc = findViewById(R.id.btnPublishNewService);
+
+        etShopName = findViewById(R.id.etShopName);
+        etShopDesc = findViewById(R.id.etShopDesc);
+        btnSaveShop = findViewById(R.id.btnSaveShop);
+        ivNewProdPhoto = findViewById(R.id.ivNewProductPhoto);
+        btnPickProdPhoto = findViewById(R.id.btnPickProductPhoto);
+        etNewProdName = findViewById(R.id.etNewProductName);
+        spinnerNewProdCat = findViewById(R.id.spinnerNewProductCat);
+        etNewProdPrice = findViewById(R.id.etNewProductPrice);
+        etNewProdDesc = findViewById(R.id.etNewProductDesc);
+        btnPublishProd = findViewById(R.id.btnPublishNewProduct);
+
+        spinnerSvcCat.setAdapter(ArrayAdapter.createFromResource(this, R.array.service_categories_filter, android.R.layout.simple_spinner_dropdown_item));
+        spinnerSvcCity.setAdapter(ArrayAdapter.createFromResource(this, R.array.cities_filter, android.R.layout.simple_spinner_dropdown_item));
+        spinnerProdCat.setAdapter(ArrayAdapter.createFromResource(this, R.array.shop_categories_filter, android.R.layout.simple_spinner_dropdown_item));
+        spinnerProdCity.setAdapter(ArrayAdapter.createFromResource(this, R.array.cities_filter, android.R.layout.simple_spinner_dropdown_item));
+        spinnerNewSvcCat.setAdapter(ArrayAdapter.createFromResource(this, R.array.service_categories_publish, android.R.layout.simple_spinner_dropdown_item));
+        spinnerNewProdCat.setAdapter(ArrayAdapter.createFromResource(this, R.array.shop_categories_publish, android.R.layout.simple_spinner_dropdown_item));
+
+        serviceAdapter = new ServiceAdapter();
+        productAdapter = new ProductAdapter();
+        listServices.setAdapter(serviceAdapter);
+        listProducts.setAdapter(productAdapter);
+
+        btnOpenProfile.setOnClickListener(v -> startActivity(new Intent(this, ProfileActivity.class)));
+
+        navTabServices.setOnClickListener(v -> selectTab(0));
+        navTabShop.setOnClickListener(v -> selectTab(1));
+        navTabPublish.setOnClickListener(v -> selectTab(2));
+
+        etSearchService.addTextChangedListener(new SimpleWatcher(this::loadServices));
+        etSearchProduct.addTextChangedListener(new SimpleWatcher(this::loadProducts));
+
+        AdapterView.OnItemSelectedListener svcFilterListener = new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                loadServices();
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        };
+        spinnerSvcCat.setOnItemSelectedListener(svcFilterListener);
+        spinnerSvcCity.setOnItemSelectedListener(svcFilterListener);
+
+        AdapterView.OnItemSelectedListener prodFilterListener = new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
+                loadProducts();
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> parent) {}
+        };
+        spinnerProdCat.setOnItemSelectedListener(prodFilterListener);
+        spinnerProdCity.setOnItemSelectedListener(prodFilterListener);
+
+        btnPublishSvc.setOnClickListener(v -> publishNewService());
+        btnSaveShop.setOnClickListener(v -> saveUserShop());
+
+        btnPickProdPhoto.setOnClickListener(v -> {
+            Intent pick = new Intent(Intent.ACTION_PICK);
+            pick.setType("image/*");
+            startActivityForResult(pick, PICK_PRODUCT_PHOTO);
+        });
+
+        btnPublishProd.setOnClickListener(v -> publishNewProduct());
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        SharedPreferences prefs = getSharedPreferences("bizniger_session", MODE_PRIVATE);
+        currentUserId = prefs.getInt("user_id", -1);
+        if (currentUserId == -1) {
+            startActivity(new Intent(this, LoginActivity.class));
+            finish();
+            return;
+        }
+        currentUser = db.getUserById(currentUserId);
+        if (currentUser != null) {
+            tvHeaderUser.setText(currentUser.get("name") + " - " + currentUser.get("city"));
+        }
+        Map<String, String> shop = db.getShopByUserId(currentUserId);
+        if (shop != null) {
+            etShopName.setText(shop.get("shop_name"));
+            etShopDesc.setText(shop.get("shop_desc"));
+        }
+        loadServices();
+        loadProducts();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_PRODUCT_PHOTO && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            Uri uri = data.getData();
+            selectedProductPhotoUri = uri.toString();
+            ivNewProdPhoto.setImageURI(uri);
+        }
+    }
+
+    private void selectTab(int index) {
+        tabServicesContainer.setVisibility(index == 0 ? View.VISIBLE : View.GONE);
+        tabShopContainer.setVisibility(index == 1 ? View.VISIBLE : View.GONE);
+        tabPublishContainer.setVisibility(index == 2 ? View.VISIBLE : View.GONE);
+
+        navTabServices.setBackgroundTintList(getColorStateList(index == 0 ? R.color.primary : R.color.navy_dark));
+        navTabShop.setBackgroundTintList(getColorStateList(index == 1 ? R.color.primary : R.color.navy_dark));
+        navTabPublish.setBackgroundTintList(getColorStateList(index == 2 ? R.color.primary_dark : R.color.navy_dark));
+
+        if (index == 0) loadServices();
+        if (index == 1) loadProducts();
+    }
+
+    private void loadServices() {
+        String q = etSearchService.getText().toString();
+        String cat = spinnerSvcCat.getSelectedItem() != null ? spinnerSvcCat.getSelectedItem().toString() : "Toutes les prestations";
+        String city = spinnerSvcCity.getSelectedItem() != null ? spinnerSvcCity.getSelectedItem().toString() : "Toutes les villes";
+        servicesData = db.getFilteredServices(q, cat, city);
+        serviceAdapter.notifyDataSetChanged();
+    }
+
+    private void loadProducts() {
+        String q = etSearchProduct.getText().toString();
+        String cat = spinnerProdCat.getSelectedItem() != null ? spinnerProdCat.getSelectedItem().toString() : "Tous les produits";
+        String city = spinnerProdCity.getSelectedItem() != null ? spinnerProdCity.getSelectedItem().toString() : "Toutes les villes";
+        productsData = db.getFilteredProducts(q, cat, city);
+        productAdapter.notifyDataSetChanged();
+    }
+
+    private void publishNewService() {
+        String title = etNewSvcTitle.getText().toString().trim();
+        String cat = spinnerNewSvcCat.getSelectedItem().toString();
+        String priceStr = etNewSvcPrice.getText().toString().trim();
+        String desc = etNewSvcDesc.getText().toString().trim();
+
+        if (title.isEmpty() || priceStr.isEmpty() || desc.isEmpty() || currentUser == null) {
+            Toast.makeText(this, "Remplissez tous les champs du service", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        int price = Integer.parseInt(priceStr);
+        boolean ok = db.addService(
+                currentUserId,
+                currentUser.get("name"),
+                currentUser.get("phone"),
+                currentUser.get("city"),
+                cat, title, price, desc
+        );
+        if (ok) {
+            try {
+                org.json.JSONObject sj = new org.json.JSONObject();
+                sj.put("userId", currentUserId);
+                sj.put("ownerName", currentUser.get("name") != null ? currentUser.get("name") : "");
+                sj.put("phone", currentUser.get("phone") != null ? currentUser.get("phone") : "");
+                sj.put("city", currentUser.get("city") != null ? currentUser.get("city") : "");
+                sj.put("title", etNewSvcTitle.getText().toString().trim());
+                sj.put("category", spinnerNewSvcCat.getSelectedItem().toString());
+                sj.put("price", etNewSvcPrice.getText().toString().trim());
+                sj.put("description", etNewSvcDesc.getText().toString().trim());
+                sj.put("timestamp", System.currentTimeMillis());
+                CloudSyncHelper.pushItem("services", etNewSvcTitle.getText().toString().trim() + "_" + System.currentTimeMillis(), sj, null);
+            } catch (Exception ignored) {
+            }
+        }
+        if (ok) {
+            etNewSvcTitle.setText("");
+            etNewSvcPrice.setText("");
+            etNewSvcDesc.setText("");
+            Toast.makeText(this, "Prestation publiée !", Toast.LENGTH_SHORT).show();
+            selectTab(0);
+        }
+    }
+
+    private void saveUserShop() {
+        String shopName = etShopName.getText().toString().trim();
+        String shopDesc = etShopDesc.getText().toString().trim();
+        if (shopName.isEmpty() || currentUser == null) {
+            Toast.makeText(this, "Entrez un nom de boutique", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        db.saveOrUpdateShop(currentUserId, shopName, shopDesc, currentUser.get("city"), currentUser.get("phone"));
+        Toast.makeText(this, "Boutique enregistrée !", Toast.LENGTH_SHORT).show();
+    }
+
+    private void publishNewProduct() {
+        String name = etNewProdName.getText().toString().trim();
+        String cat = spinnerNewProdCat.getSelectedItem().toString();
+        String priceStr = etNewProdPrice.getText().toString().trim();
+        String desc = etNewProdDesc.getText().toString().trim();
+
+        if (name.isEmpty() || priceStr.isEmpty() || currentUser == null) {
+            Toast.makeText(this, "Entrez le nom et le prix du produit", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        Map<String, String> shop = db.getShopByUserId(currentUserId);
+        String shopName = shop != null ? shop.get("shop_name") : ("Boutique de " + currentUser.get("name"));
+        if (shop == null) {
+            db.saveOrUpdateShop(currentUserId, shopName, desc, currentUser.get("city"), currentUser.get("phone"));
+        }
+
+        int price = Integer.parseInt(priceStr);
+        boolean ok = db.addProduct(
+                currentUserId, shopName, currentUser.get("phone"),
+                currentUser.get("city"), cat, name, price, selectedProductPhotoUri, desc
+        );
+        if (ok) {
+            try {
+                org.json.JSONObject pj = new org.json.JSONObject();
+                pj.put("userId", currentUserId);
+                pj.put("shopName", shopName);
+                pj.put("phone", currentUser.get("phone") != null ? currentUser.get("phone") : "");
+                pj.put("city", currentUser.get("city") != null ? currentUser.get("city") : "");
+                pj.put("category", cat);
+                pj.put("name", name);
+                pj.put("price", price);
+                pj.put("photoUri", selectedProductPhotoUri != null ? selectedProductPhotoUri : "");
+                pj.put("description", desc);
+                pj.put("timestamp", System.currentTimeMillis());
+                CloudSyncHelper.pushItem("produits", name + "_" + System.currentTimeMillis(), pj, null);
+            } catch (Exception ignored) {
+            }
+            etNewProdName.setText("");
+            etNewProdPrice.setText("");
+            etNewProdDesc.setText("");
+            selectedProductPhotoUri = "";
+            ivNewProdPhoto.setImageResource(R.drawable.app_logo);
+            Toast.makeText(this, "Produit ajouté à votre boutique !", Toast.LENGTH_SHORT).show();
+            selectTab(1);
+        }
+    }
+
+    private void openRequestDialog(final int targetUserId, final String itemType, final String itemTitle) {
+        final EditText etMsg = new EditText(this);
+        etMsg.setHint("Votre besoin, quantité ou message...");
+
+        new AlertDialog.Builder(this)
+                .setTitle("Solliciter : " + itemTitle)
+                .setView(etMsg)
+                .setPositiveButton("Envoyer", (d, w) -> {
+                    String msg = etMsg.getText().toString().trim();
+                    if (msg.isEmpty()) msg = "Je souhaite vous contacter au sujet de : " + itemTitle;
+                    String senderName = currentUser != null ? currentUser.get("name") : "Membre";
+                    String senderPhone = currentUser != null ? currentUser.get("phone") : "";
+                    db.addRequest(targetUserId, senderName, senderPhone, itemType, itemTitle, msg);
+                    Toast.makeText(this, "Demande envoyée !", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Annuler", null)
+                .show();
+    }
+
+    private void openWhatsapp(String phone, String text) {
+        String clean = phone.replaceAll("[^0-9]", "");
+        if (!clean.startsWith("227") && clean.length() == 8) clean = "227" + clean;
+        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + clean + "?text=" + Uri.encode(text))));
+    }
+
+    private void openDetail(String badge, String title, String price, String owner, String desc, String photoUri, int targetUserId, String itemType) {
+        Intent i = new Intent(this, DetailActivity.class);
+        i.putExtra("badge", badge);
+        i.putExtra("title", title);
+        i.putExtra("price", price);
+        i.putExtra("owner", owner);
+        i.putExtra("desc", desc);
+        i.putExtra("photo_uri", photoUri);
+        i.putExtra("target_user_id", targetUserId);
+        i.putExtra("item_type", itemType);
+        startActivity(i);
+    }
+
+    private class ServiceAdapter extends BaseAdapter {
+        @Override
+        public int getCount() { return servicesData.size(); }
+
+        @Override
+        public Object getItem(int position) { return servicesData.get(position); }
+
+        @Override
+        public long getItemId(int position) { return Long.parseLong(servicesData.get(position).get("id")); }
+
+        @Override
+        public View getView(int position, View convertView, ViewGroup parent) {
+            if (convertView == null) {
+                convertView = LayoutInflater.from(MainActivity.this).inflate(R.layout.item_service, parent, false);
+            }
+            Map<String, String> item = servicesData.get(position);
+            String title = item.get("title");
+            String phone = item.get("provider_phone");
+            int ownerId = Integer.parseInt(item.get("user_id"));
+
+            ((TextView) convertView.findViewById(R.id.tvSvcCategory)).setText(item.get("category"));
+            ((TextView) convertView.findViewById(R.id.tvSvcPrice)).setText(item.get("price") + " FCFA");
+            ((TextView) convertView.findViewById(R.id.tvSvcTitle)).setText(title);
+            ((TextView) convertView.findViewById(R.id.tvSvcProvider)).setText(item.get("provider_name") + " - " + item.get("city"));
+            ((TextView) convertView.findViewById(R.id.tvSvcDesc)).setText(item.get("description"));
+
+            convertView.findViewById(R.id.btnSvcSollicit).setOnClickListener(v -> openRequestDialog(ownerId, "Prestation", title));
+            convertView.findViewById(R.id.btnSvcCall).setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + phone))));
+            convertView.findViewById(R.id.btnSvcWhatsapp).setOnClickListener(v -> openWhatsapp(phone, "Bonjour, je vous sollicite pour : " + title + " sur BizNiger."));
+
+            convertView.setOnClickListener(v -> openDetail(
+                    item.get("category"), title, item.get("price") + " FCFA",
+                    item.get("provider_name") + " - " + item.get("city") + " - Tél: " + phone,
+                    item.get("description"), "", ownerId, "Prestation"
+            ));
+            return convertView;
+        }
+    }
+
+    private class ProductAdapter extends BaseAdapter {
+        @Override
+        public int getCount() { return productsData.size(); }
+
+        @Override
+        public Object getItem(int position) { return productsData.get(position); }
+
+        @Override
+        public long getItemId(int position) { return Long.parseLong(productsData.get(position).get("id")); }
+
+        @Override
+        public View getView(int position, View convertView, ViewGroup parent) {
+            if (convertView == null) {
+                convertView = LayoutInflater.from(MainActivity.this).inflate(R.layout.item_product, parent, false);
+            }
+            Map<String, String> item = productsData.get(position);
+            String name = item.get("name");
+            String phone = item.get("seller_phone");
+            String photo = item.get("photo_uri");
+            int ownerId = Integer.parseInt(item.get("user_id"));
+
+            ImageView thumb = convertView.findViewById(R.id.ivProdThumb);
+            if (photo != null && !photo.isEmpty()) {
+                thumb.setImageURI(Uri.parse(photo));
+            } else {
+                thumb.setImageResource(R.drawable.app_logo);
+            }
+
+            ((TextView) convertView.findViewById(R.id.tvProdShopBadge)).setText(item.get("shop_name") + " - " + item.get("city"));
+            ((TextView) convertView.findViewById(R.id.tvProdName)).setText(name);
+            ((TextView) convertView.findViewById(R.id.tvProdPrice)).setText(item.get("price") + " FCFA");
+
+            convertView.findViewById(R.id.btnProdOrder).setOnClickListener(v -> openRequestDialog(ownerId, "Commande Boutique", name));
+            convertView.findViewById(R.id.btnProdWhatsapp).setOnClickListener(v -> openWhatsapp(phone, "Bonjour, je souhaite commander : " + name + " (" + item.get("price") + " FCFA) sur BizNiger."));
+
+            convertView.setOnClickListener(v -> openDetail(
+                    item.get("shop_name") + " - " + item.get("category"), name, item.get("price") + " FCFA",
+                    "Boutique : " + item.get("shop_name") + " - " + item.get("city") + " - Tél: " + phone,
+                    item.get("description"), photo, ownerId, "Commande Boutique"
+            ));
+            return convertView;
+        }
+    }
+
+    private static class SimpleWatcher implements TextWatcher {
+        private final Runnable action;
+        SimpleWatcher(Runnable action) { this.action = action; }
+        @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+        @Override public void onTextChanged(CharSequence s, int start, int before, int count) { action.run(); }
+        @Override public void afterTextChanged(Editable s) {}
+    }
+}

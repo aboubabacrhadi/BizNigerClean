@@ -1,0 +1,66 @@
+package com.bizniger.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.net.Uri;
+import android.os.Bundle;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.Map;
+
+public class DetailActivity extends Activity {
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_detail);
+
+        String badge = getIntent().getStringExtra("badge");
+        String title = getIntent().getStringExtra("title");
+        String price = getIntent().getStringExtra("price");
+        String owner = getIntent().getStringExtra("owner");
+        String desc = getIntent().getStringExtra("desc");
+        String photoUri = getIntent().getStringExtra("photo_uri");
+        int targetUserId = getIntent().getIntExtra("target_user_id", -1);
+        String itemType = getIntent().getStringExtra("item_type");
+
+        findViewById(R.id.btnDetailBack).setOnClickListener(v -> finish());
+
+        ImageView iv = findViewById(R.id.ivDetailImage);
+        if (photoUri != null && !photoUri.isEmpty()) {
+            iv.setImageURI(Uri.parse(photoUri));
+        } else {
+            iv.setImageResource(R.drawable.app_logo);
+        }
+
+        ((TextView) findViewById(R.id.tvDetailBadge)).setText(badge);
+        ((TextView) findViewById(R.id.tvDetailTitle)).setText(title);
+        ((TextView) findViewById(R.id.tvDetailPrice)).setText(price);
+        ((TextView) findViewById(R.id.tvDetailOwner)).setText(owner);
+        ((TextView) findViewById(R.id.tvDetailDesc)).setText(desc);
+
+        findViewById(R.id.btnDetailRequest).setOnClickListener(v -> {
+            final EditText etMsg = new EditText(this);
+            etMsg.setHint("Votre message ou détails de commande...");
+            new AlertDialog.Builder(this)
+                    .setTitle(itemType + " : " + title)
+                    .setView(etMsg)
+                    .setPositiveButton("Envoyer", (d, w) -> {
+                        DatabaseHelper db = new DatabaseHelper(this);
+                        int currentId = getSharedPreferences("bizniger_session", MODE_PRIVATE).getInt("user_id", -1);
+                        Map<String, String> me = currentId != -1 ? db.getUserById(currentId) : null;
+                        String senderName = me != null ? me.get("name") : "Client";
+                        String senderPhone = me != null ? me.get("phone") : "";
+                        String msg = etMsg.getText().toString().trim();
+                        if (msg.isEmpty()) msg = "Intéressé par : " + title;
+                        db.addRequest(targetUserId, senderName, senderPhone, itemType, title, msg);
+                        Toast.makeText(this, "Demande envoyée !", Toast.LENGTH_SHORT).show();
+                    })
+                    .setNegativeButton("Annuler", null)
+                    .show();
+        });
+    }
+}

@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">BizNiger</string>
+
+    <string-array name="service_categories_filter">
+        <item>Toutes les prestations</item>
+        <item>Bâtiment et Travaux (BTP)</item>
+        <item>Informatique et Digital</item>
+        <item>Mécanique et Auto-Moto</item>
+        <item>Beauté et Bien-être</item>
+        <item>Événementiel et Traiteur</item>
+        <item>Transport et Livraison</item>
+        <item>Formation et Soutien</item>
+        <item>Maison et Entretien</item>
+        <item>Conseil et Comptabilité</item>
+        <item>Santé et Services à la personne</item>
+    </string-array>
+
+    <string-array name="service_categories_publish">
+        <item>Bâtiment et Travaux (BTP)</item>
+        <item>Informatique et Digital</item>
+        <item>Mécanique et Auto-Moto</item>
+        <item>Beauté et Bien-être</item>
+        <item>Événementiel et Traiteur</item>
+        <item>Transport et Livraison</item>
+        <item>Formation et Soutien</item>
+        <item>Maison et Entretien</item>
+        <item>Conseil et Comptabilité</item>
+        <item>Santé et Services à la personne</item>
+    </string-array>
+
+    <string-array name="shop_categories_filter">
+        <item>Tous les produits</item>
+        <item>Téléphones et Électronique</item>
+        <item>Mode, Vêtements et Chaussures</item>
+        <item>Alimentation et Agroalimentaire</item>
+        <item>Cosmétiques et Parfums</item>
+        <item>Maison, Meubles et Déco</item>
+        <item>Pièces Auto et Moto</item>
+        <item>Matériaux et Quincaillerie</item>
+        <item>Artisanat et Cadeaux</item>
+    </string-array>
+
+    <string-array name="shop_categories_publish">
+        <item>Téléphones et Électronique</item>
+        <item>Mode, Vêtements et Chaussures</item>
+        <item>Alimentation et Agroalimentaire</item>
+        <item>Cosmétiques et Parfums</item>
+        <item>Maison, Meubles et Déco</item>
+        <item>Pièces Auto et Moto</item>
+        <item>Matériaux et Quincaillerie</item>
+        <item>Artisanat et Cadeaux</item>
+    </string-array>
+
+    <string-array name="cities_filter">
+        <item>Toutes les villes</item>
+        <item>Niamey</item>
+        <item>Maradi</item>
+        <item>Zinder</item>
+        <item>Tahoua</item>
+        <item>Agadez</item>
+        <item>Dosso</item>
+        <item>Tillabéri</item>
+        <item>Diffa</item>
+    </string-array>
+
+    <string-array name="cities_select">
+        <item>Niamey</item>
+        <item>Maradi</item>
+        <item>Zinder</item>
+        <item>Tahoua</item>
+        <item>Agadez</item>
+        <item>Dosso</item>
+        <item>Tillabéri</item>
+        <item>Diffa</item>
+    </string-array>
+</resources>

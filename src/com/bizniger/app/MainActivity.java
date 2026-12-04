@@ -217,6 +217,7 @@ public class MainActivity extends Activity {
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 loadProducts();
+        loadCloudShops();
             }
 
             @Override
@@ -847,6 +848,71 @@ public class MainActivity extends Activity {
         });
 
     }
+    private void loadCloudShops() {
+        CloudSyncHelper.fetchItems("boutiques", new CloudSyncHelper.DataCallback() {
+            @Override
+            public void onSuccess(java.util.List<org.json.JSONObject> items) {
+                if (items == null || items.isEmpty()) return;
+                final java.util.ArrayList<java.util.Map<String, String>> remoteShops = new java.util.ArrayList<>();
+                for (org.json.JSONObject obj : items) {
+                    if (obj == null) continue;
+                    String sName = obj.optString("name", "").trim();
+                    if (sName.isEmpty()) continue;
+                    String sDesc = obj.optString("description", "");
+                    String sCity = obj.optString("city", "");
+                    String sPhone = obj.optString("phone", "");
+                    String ownerName = obj.optString("ownerName", "Boutique");
+                    int ownerId = obj.optInt("ownerId", -1);
+                    String cid = obj.optString("cloudId", sName);
+
+                    java.util.Map<String, String> m = new java.util.HashMap<>();
+                    m.put("id", String.valueOf(Math.abs(cid.hashCode())));
+                    m.put("user_id", String.valueOf(ownerId));
+                    m.put("shop_name", sName);
+                    m.put("name", sName + " (Boutique)");
+                    m.put("category", "Boutique");
+                    m.put("price", "0 FCFA");
+                    m.put("city", sCity);
+                    m.put("phone", sPhone);
+                    m.put("seller_phone", sPhone);
+                    m.put("owner_name", ownerName);
+                    m.put("description", (sDesc.isEmpty() ? "Boutique partagée" : sDesc) + (ownerName.isEmpty() ? "" : " — Gérant : " + ownerName));
+                    m.put("photo_uri", "");
+                    m.put("item_type", "Boutique");
+                    remoteShops.add(m);
+                }
+                runOnUiThread(new Runnable() {
+                    @Override
+                    public void run() {
+                        try {
+                            if (productsData == null || productAdapter == null) return;
+                            java.util.Set<String> seen = new java.util.HashSet<>();
+                            for (Map<String, String> existing : productsData) {
+                                seen.add(String.valueOf(existing.get("name")) + "|" + String.valueOf(existing.get("phone")));
+                            }
+                            boolean added = false;
+                            for (java.util.Map<String, String> sm : remoteShops) {
+                                String key = String.valueOf(sm.get("name")) + "|" + String.valueOf(sm.get("phone"));
+                                if (!seen.contains(key)) {
+                                    productsData.add(sm);
+                                    seen.add(key);
+                                    added = true;
+                                }
+                            }
+                            if (added) {
+                                applyStockFilterToProductsData();
+                                productAdapter.notifyDataSetChanged();
+                            }
+                        } catch (Exception ignored) {}
+                    }
+                });
+            }
+
+            @Override
+            public void onError(String errorMessage) {}
+        });
+    }
+
     private boolean hasActiveShopSubscriptionOrPrompt() {
         try {
             if (db == null || currentUserId == -1) return true;
@@ -952,6 +1018,19 @@ public class MainActivity extends Activity {
         String city = currentUser.get("city") != null ? currentUser.get("city") : "";
         String phone = currentUser.get("phone") != null ? currentUser.get("phone") : "";
         db.saveOrUpdateShop(currentUserId, shopName, shopDesc, city, phone);
+        try {
+            String ownerName = currentUser.get("name") != null ? currentUser.get("name") : "";
+            String shopKey = currentUserId + "_" + shopName.toLowerCase().replaceAll("[^a-z0-9]+", "_");
+            org.json.JSONObject shopJson = new org.json.JSONObject();
+            shopJson.put("ownerId", currentUserId);
+            shopJson.put("ownerName", ownerName);
+            shopJson.put("name", shopName);
+            shopJson.put("description", shopDesc);
+            shopJson.put("city", city);
+            shopJson.put("phone", phone);
+            shopJson.put("updatedAt", System.currentTimeMillis());
+            CloudSyncHelper.pushItem("boutiques", shopKey, shopJson, null);
+        } catch (Exception ignored) {}
         Toast.makeText(this, "Boutique enregistrée !", Toast.LENGTH_SHORT).show();
     }
     private void publishNewProduct() {

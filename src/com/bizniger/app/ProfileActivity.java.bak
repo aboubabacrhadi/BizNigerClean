@@ -1,0 +1,163 @@
+package com.bizniger.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Bundle;
+import android.text.InputType;
+import android.widget.ArrayAdapter;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.ListView;
+import android.widget.Spinner;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+
+public class ProfileActivity extends Activity {
+
+    private static final int PICK_PROF_AVATAR = 303;
+    private static final String ADMIN_PIN = "1234";
+
+    private DatabaseHelper db;
+    private int userId;
+    private String avatarUri = "";
+
+    private ImageView ivAvatar;
+    private TextView tvPhoneHeader;
+    private EditText etName, etAddress, etBio;
+    private Spinner spinnerCity;
+    private ListView listRequests, listMyItems;
+    private List<Map<String, String>> ownItems = new ArrayList<>();
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        setContentView(R.layout.activity_profile);
+
+        db = new DatabaseHelper(this);
+        userId = getSharedPreferences("bizniger_session", MODE_PRIVATE).getInt("user_id", -1);
+        if (userId == -1) {
+            finish();
+            return;
+        }
+
+        ivAvatar = findViewById(R.id.ivProfAvatar);
+        tvPhoneHeader = findViewById(R.id.tvProfPhoneHeader);
+        etName = findViewById(R.id.etProfName);
+        spinnerCity = findViewById(R.id.spinnerProfCity);
+        etAddress = findViewById(R.id.etProfAddress);
+        etBio = findViewById(R.id.etProfBio);
+        listRequests = findViewById(R.id.listProfRequests);
+        listMyItems = findViewById(R.id.listProfMyItems);
+
+        spinnerCity.setAdapter(ArrayAdapter.createFromResource(
+                this, R.array.cities_select, android.R.layout.simple_spinner_dropdown_item));
+
+        findViewById(R.id.btnProfBack).setOnClickListener(v -> finish());
+
+        findViewById(R.id.btnProfChangeAvatar).setOnClickListener(v -> {
+            Intent i = new Intent(Intent.ACTION_PICK);
+            i.setType("image/*");
+            startActivityForResult(i, PICK_PROF_AVATAR);
+        });
+
+        findViewById(R.id.btnProfSave).setOnClickListener(v -> {
+            db.updateUserProfile(
+                    userId,
+                    etName.getText().toString(),
+                    spinnerCity.getSelectedItem().toString(),
+                    etAddress.getText().toString(),
+                    etBio.getText().toString(),
+                    avatarUri
+            );
+            Toast.makeText(this, "Profil mis à jour !", Toast.LENGTH_SHORT).show();
+        });
+
+        findViewById(R.id.btnProfLogout).setOnClickListener(v -> {
+            getSharedPreferences("bizniger_session", MODE_PRIVATE).edit().clear().apply();
+            Intent login = new Intent(this, LoginActivity.class);
+            login.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(login);
+            finish();
+        });
+
+        findViewById(R.id.btnProfAdmin).setOnClickListener(v -> {
+            final EditText pin = new EditText(this);
+            pin.setHint("PIN Admin (1234)");
+            pin.setInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_VARIATION_PASSWORD);
+            new AlertDialog.Builder(this)
+                    .setTitle("Panel Admin")
+                    .setView(pin)
+                    .setPositiveButton("Valider", (d, w) -> {
+                        if (ADMIN_PIN.equals(pin.getText().toString().trim())) {
+                            startActivity(new Intent(this, AdminActivity.class));
+                        } else {
+                            Toast.makeText(this, "PIN incorrect", Toast.LENGTH_SHORT).show();
+                        }
+                    })
+                    .setNegativeButton("Annuler", null)
+                    .show();
+        });
+
+        listMyItems.setOnItemClickListener((parent, view, position, id) -> {
+            Map<String, String> item = ownItems.get(position);
+            int itemId = Integer.parseInt(item.get("id"));
+            if ("service".equals(item.get("type"))) {
+                db.deleteService(itemId);
+            } else {
+                db.deleteProduct(itemId);
+            }
+            Toast.makeText(this, "Élément supprimé", Toast.LENGTH_SHORT).show();
+            refreshLists();
+        });
+
+        loadUserData();
+        refreshLists();
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == PICK_PROF_AVATAR && resultCode == RESULT_OK && data != null && data.getData() != null) {
+            Uri uri = data.getData();
+            avatarUri = uri.toString();
+            ivAvatar.setImageURI(uri);
+        }
+    }
+
+    private void loadUserData() {
+        Map<String, String> u = db.getUserById(userId);
+        if (u != null) {
+            tvPhoneHeader.setText("Tél : " + u.get("phone") + " - " + u.get("status"));
+            etName.setText(u.get("name"));
+            etAddress.setText(u.get("address"));
+            etBio.setText(u.get("bio"));
+            avatarUri = u.get("avatar_uri");
+            if (avatarUri != null && !avatarUri.isEmpty()) {
+                ivAvatar.setImageURI(Uri.parse(avatarUri));
+            }
+            String[] cities = getResources().getStringArray(R.array.cities_select);
+            for (int i = 0; i < cities.length; i++) {
+                if (cities[i].equals(u.get("city"))) {
+                    spinnerCity.setSelection(i);
+                    break;
+                }
+            }
+        }
+    }
+
+    private void refreshLists() {
+        List<String> reqs = db.getRequestsForUser(userId);
+        listRequests.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, reqs));
+
+        ownItems = db.getUserOwnItems(userId);
+        List<String> labels = new ArrayList<>();
+        for (Map<String, String> m : ownItems) labels.add(m.get("label"));
+        listMyItems.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, labels));
+    }
+}

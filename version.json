@@ -1,6 +1,6 @@
 {
-  "latestVersionCode": 2,
-  "latestVersionName": "2.1",
-  "changelog": "Version 2.1 : renforcement validation boutique et journal caisse",
+  "latestVersionCode": 3,
+  "latestVersionName": "2.2",
+  "changelog": "Version 2.2 : publication boutiques cloud, likes/avis et nettoyage HadiShop",
   "apkUrl": "https://github.com/aboubabacrhadi/BizNigerClean/releases/latest/download/BizNiger.apk"
 }

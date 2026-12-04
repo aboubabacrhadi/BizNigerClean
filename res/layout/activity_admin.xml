@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@color/bg_main"
+    android:orientation="vertical"
+    android:padding="14dp">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <TextView
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Panel Admin - BizNiger"
+            android:textColor="@color/navy_dark"
+            android:textSize="19sp"
+            android:textStyle="bold" />
+
+        <Button
+            android:id="@+id/btnAdminClose"
+            android:layout_width="wrap_content"
+            android:layout_height="38dp"
+            android:text="Fermer" />
+    </LinearLayout>
+
+    <TextView
+        android:id="@+id/tvAdminStats"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:background="@drawable/bg_card"
+        android:padding="12dp"
+        android:text="Utilisateurs : 0 | Services : 0 | Produits : 0"
+        android:textColor="@color/primary_dark"
+        android:textStyle="bold" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="Membres inscrits (Appuyer pour Gérer)"
+        android:textColor="@color/text_primary"
+        android:textStyle="bold" />
+
+    <ListView
+        android:id="@+id/listAdminUsers"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="4dp"
+        android:layout_weight="1"
+        android:background="@drawable/bg_card" />
+
+    <TextView
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:text="Prestations et Produits (Appuyer pour Supprimer)"
+        android:textColor="@color/text_primary"
+        android:textStyle="bold" />
+
+    <ListView
+        android:id="@+id/listAdminCatalog"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_marginTop="4dp"
+        android:layout_weight="1"
+        android:background="@drawable/bg_card" />
+</LinearLayout>
